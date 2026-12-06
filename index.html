@@ -80,7 +80,9 @@ input[type=range]{width:100%;accent-color:var(--yel)}
   <details id="setBox">
     <summary>設定（最初に1回）</summary>
     <div class="set">
-      <label>Claude API キー（この iPhone の中にだけ保存します）<input id="key" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+      <label>Claude API キー（この iPhone の中にだけ保存します）<input id="key" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="sk-ant-..."></label>
+      <p class="note" id="keyInfo"></p>
+      <button id="keyTest" class="btn" type="button">キーを試す</button>
       <label>AI のモデル
         <select id="model"><option value="claude-opus-5-5">Claude Opus 5.5（かしこい）</option><option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option></select></label>
       <label>面談の事情（設定リンクから自動で入ります）<textarea id="bg"></textarea></label>
@@ -121,7 +123,10 @@ bg.value=LS.get('bg','');scene.value=LS.get('scene','');size.value=LS.get('size'
 const applySize=()=>document.documentElement.style.setProperty('--fs',size.value+'px');applySize();
 bg.oninput=()=>LS.set('bg',bg.value);scene.oninput=()=>LS.set('scene',scene.value);
 size.oninput=()=>{LS.set('size',+size.value);applySize()};th.oninput=()=>LS.set('th',+th.value);
-key.onchange=()=>LS.set('key',key.value.trim());model.onchange=()=>LS.set('model',model.value);
+const cleanKey=v=>(v||'').replace(/[^\x21-\x7E]/g,'');
+function showKey(){const k=LS.get('key','');$('keyInfo').textContent=k?`保存されたキー：${k.slice(0,13)}…${k.slice(-4)}（${k.length}文字）`:'キーはまだ保存されていません';}
+key.oninput=key.onchange=()=>{LS.set('key',cleanKey(key.value));showKey()};
+showKey();model.onchange=()=>LS.set('model',model.value);
 
 /* 準備した返答：all の言葉（正規表現）がすべて含まれたら出す */
 const PRESETS=LS.get('presets',[]).map(p=>({...p,res:(p.all||[]).map(r=>{try{return new RegExp(r)}catch{return /$^/}})}));
@@ -192,10 +197,11 @@ ${bg.value.trim()||'（面談の事情は未設定）'}
     if(/^[\s－\-ー]*$/.test(text)){sents=[];render('今は返事をしなくてよい場面です。続きを聞いています。')}else setSuggestion(text,'AI の返答案');
   }catch(e){
     if(my.dead||(Anthropic.APIUserAbortError&&e instanceof Anthropic.APIUserAbortError))return;
-    if(e instanceof Anthropic.AuthenticationError)render('API キーが正しくありません。設定を確かめてください。');
+    if(e instanceof Anthropic.AuthenticationError){render('API キーが正しくありません。設定を確かめてください。');$('live').textContent=`（くわしく：${String(e.message||'').slice(0,120)}）`}
     else if(e instanceof Anthropic.RateLimitError)render('AI が混み合っています。少し待って「別の案」を押してください。');
     else if(e instanceof Anthropic.APIConnectionError)render('つながりませんでした。電波を確かめて「別の案」を押してください。');
     else render('返答案を作れませんでした。「別の案」で再試行できます。');
+    $('live').textContent=`（くわしく：${e&&e.status||'-'} ${e&&e.error&&e.error.error&&e.error.error.type||''} ${String(e&&e.message||'').slice(0,120)}）`;
   }
 }
 
@@ -235,6 +241,14 @@ $('isThem').onclick=()=>{const e=log[log.length-1];if(!e||e.who!=='自分')retur
 $('next').onclick=()=>{if(cur<sents.length){cur++;render()}};
 $('again').onclick=()=>{if(log.some(x=>x.who==='相手'))request()};
 for(const o of OPENERS){const b=document.createElement('button');b.className='btn';b.textContent=o.n;b.onclick=()=>{cancel();clearTimeout(timer);pending=false;setSuggestion(o.s,'準備した返答：'+o.n);scrollTo({top:0,behavior:'smooth'})};$('chips').append(b)}
+$('keyTest').onclick=async()=>{
+  const out=$('keyInfo'),k=LS.get('key','');
+  if(!k){out.textContent='キーが保存されていません。';return}
+  if(!Anthropic){out.textContent='AI の部品を読み込み中です。少し待ってもう一度押してください。';return}
+  out.textContent='試しています…';
+  try{const c=new Anthropic({apiKey:k,dangerouslyAllowBrowser:true});await c.models.retrieve('claude-haiku-5-5');showKey();out.textContent+=' → OK：このキーは使えます'}
+  catch(e){showKey();out.textContent+=` → だめでした（${e&&e.status||'つながらない'}：${String(e&&e.message||'').slice(0,100)}）`}
+};
 $('copy').onclick=()=>{const t=log.map(e=>`${e.t} ${e.who}：${e.star?'★':''}${e.text}`).join('\n');navigator.clipboard.writeText(t).then(()=>{$('copy').textContent='コピーしました'},()=>{$('copy').textContent='コピーできませんでした'});setTimeout(()=>{$('copy').textContent='記録をコピー'},2000)};
 $('clear').onclick=()=>{log=[];drawLog();sents=[];cur=0;said='';$('them').textContent='－';render()};
 </script>
