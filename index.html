@@ -111,6 +111,7 @@ if(location.hash.startsWith('#cfg=')){
     const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));
     const cfg=JSON.parse(new TextDecoder().decode(bytes));
     if(cfg.bg!=null)LS.set('bg',cfg.bg);
+    if(cfg.rules!=null)LS.set('rules',cfg.rules);
     if(Array.isArray(cfg.presets))LS.set('presets',cfg.presets);
     if(Array.isArray(cfg.openers))LS.set('openers',cfg.openers);
     warn('設定を読み込みました。次に「設定」で API キーを入れてください。');
@@ -176,7 +177,8 @@ ${bg.value.trim()||'（面談の事情は未設定）'}
 【今日の追加メモ】${scene.value.trim()||'なし'}
 
 出力のきまり：
-・私がそのまま声に出して言える返答だけを書く。丁寧で落ち着いた話し言葉、1〜2文、全体で70字以内
+・私がそのまま声に出して言える返答だけを書く
+${LS.get('rules','・丁寧で落ち着いた話し言葉、1〜2文、全体で70字以内')}
 ・方針から外れることは言わない（増額の要求・他の職員の給与の詮索・感情的な言い方・その場での約束や同意をしない）
 ・相手の説明に具体的な理由が無ければ、具体的な理由や基準をていねいに聞き返す
 ・事実が分からない点は決めつけず「確認して改めてお返事します」などで受ける
