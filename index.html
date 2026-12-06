@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>面談サポート字幕</title>
+<style>
+/* VOICE: 静かな道具。横目で読むだけ。
+   IDEA: 字幕／プロンプター。黒地に白、いま言う文だけ黄色。
+   PICTURE: 画面の大半を占める大きな字幕。
+   COLOUR and TYPE: 黒・白・字幕の黄 #ffd400・相手は水色。iPhone の標準ゴシック。
+   LAYOUT: 上に細い操作帯、中央に字幕、下に相手の発言、設定は畳む。 */
+:root{color-scheme:dark;--bg:#0b0b0c;--ink:#f4f4f2;--dim:#85858a;--line:#26262a;--yel:#ffd400;--cy:#6fd3ff;--fs:44px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;overflow-x:clip;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+button,input,textarea,select{font:inherit}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.top h1{font-size:16px;margin:0;margin-right:auto}
+.pill{font-size:14px;padding:4px 12px;border-radius:99px;background:#1b1b1e;color:var(--dim)}
+.pill.on{background:#3a0f0f;color:#ff7a7a}
+.pill.on::before{content:"●";margin-right:6px;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.pill.on::before{animation:none}}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid #3a3a40;background:#18181b;color:var(--ink);cursor:pointer;font-size:16px}
+.btn:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.btn.main{background:var(--yel);color:#111;border-color:var(--yel);font-weight:700}
+.btn.main.stop{background:#c62828;border-color:#c62828;color:#fff}
+main{padding:14px;display:grid;gap:16px;max-width:1000px;margin:0 auto}
+.lab{font-size:14px;color:var(--dim);margin:0 0 6px}
+#sub{font-size:var(--fs);line-height:1.35;font-weight:700;min-height:42vh;overflow-wrap:anywhere}
+#sub .done{color:#4a4a4f}#sub .now{color:var(--yel)}
+#sub .wait{color:var(--dim);font-weight:400;font-size:20px}
+#bar{height:6px;background:#1b1b1e;border-radius:3px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--yel);transition:width .3s}
+.them{border-left:4px solid var(--cy);padding:4px 0 4px 12px}
+#them{font-size:22px;color:var(--cy);margin:0}
+#live{color:var(--dim);font-size:15px;min-height:1.6em;margin:4px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row .btn{flex:1 1 40%}
+details{border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:#c8c8cc}
+.set{display:grid;gap:14px;padding:8px 0 16px}
+textarea,input[type=text],input[type=password],select{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid #3a3a40;background:#131316;color:var(--ink)}
+textarea{min-height:90px}
+input[type=range]{width:100%;accent-color:var(--yel)}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px}
+#log b{display:inline-block;width:3.2em}#log .p b{color:var(--cy)}#log .m b{color:var(--yel)}
+.note{font-size:14px;color:var(--dim);margin:0}
+#warn{display:none;background:#2a2108;color:#ffe27a;padding:10px 14px;border-radius:10px;font-size:15px;margin:0}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>面談サポート字幕</h1>
+  <span id="st" class="pill">停止中</span>
+  <button id="mic" class="btn main">聞き取り開始</button>
+</div>
+<main>
+  <p id="warn"></p>
+  <section>
+    <p class="lab" id="kind">返答案（黄色の文を読んでください。言い終わると次へ進みます）</p>
+    <div id="bar"><i></i></div>
+    <div id="sub"><span class="wait">「聞き取り開始」を押すと、相手の話を聞いて返答案をここに出します。</span></div>
+  </section>
+  <section class="them">
+    <p class="lab">相手の発言</p>
+    <p id="them">－</p>
+    <p id="live"></p>
+  </section>
+  <div class="row">
+    <button id="isMe" class="btn">今のは自分</button>
+    <button id="isThem" class="btn">今のは相手</button>
+    <button id="next" class="btn">次の文へ</button>
+    <button id="again" class="btn">別の案</button>
+  </div>
+  <details>
+    <summary>準備した返答を自分で出す</summary>
+    <div id="chips" class="row" style="padding:8px 0 16px"></div>
+  </details>
+  <details id="setBox">
+    <summary>設定（最初に1回）</summary>
+    <div class="set">
+      <label>Claude API キー（この iPhone の中にだけ保存します）<input id="key" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+      <label>AI のモデル
+        <select id="model"><option value="claude-opus-5-5">Claude Opus 5.5（かしこい）</option><option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option></select></label>
+      <label>面談の事情（設定リンクから自動で入ります）<textarea id="bg"></textarea></label>
+      <label>今日の追加メモ（出席者など）<textarea id="scene"></textarea></label>
+      <label>字幕の大きさ <input id="size" type="range" min="24" max="80" step="2"></label>
+      <label>自分の声と判定する厳しさ（右ほど厳しい）<input id="th" type="range" min="0.3" max="0.8" step="0.05"></label>
+      <p class="note" id="presetInfo"></p>
+      <p class="note">音声は保存しません。相手と自分の発言は文字にして Claude に送ります。会話の記録はページを閉じると消えます。</p>
+    </div>
+  </details>
+  <details>
+    <summary>会話の記録（★＝大事な発言）</summary>
+    <ul id="log"></ul>
+    <div class="row" style="margin-top:10px"><button id="copy" class="btn">記録をコピー</button><button id="clear" class="btn">記録を消す</button></div>
+  </details>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id);
+const LS={get(k,d){try{const v=localStorage.getItem('mendan-'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('mendan-'+k,JSON.stringify(v))}catch{}}};
+function warn(t){$('warn').textContent=t;$('warn').style.display=t?'block':'none'}
+
+/* 設定リンク（#cfg=...）の読み込み。中身はこの iPhone にだけ保存し、アドレスから消す */
+if(location.hash.startsWith('#cfg=')){
+  try{
+    const b=location.hash.slice(5).replace(/-/g,'+').replace(/_/g,'/');
+    const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+    const cfg=JSON.parse(new TextDecoder().decode(bytes));
+    if(cfg.bg!=null)LS.set('bg',cfg.bg);
+    if(Array.isArray(cfg.presets))LS.set('presets',cfg.presets);
+    if(Array.isArray(cfg.openers))LS.set('openers',cfg.openers);
+    warn('設定を読み込みました。次に「設定」で API キーを入れてください。');
+  }catch{warn('設定リンクを読み込めませんでした。')}
+  history.replaceState(null,'',location.pathname);
+}
+
+const bg=$('bg'),scene=$('scene'),size=$('size'),th=$('th'),key=$('key'),model=$('model');
+bg.value=LS.get('bg','');scene.value=LS.get('scene','');size.value=LS.get('size',44);th.value=LS.get('th',0.5);key.value=LS.get('key','');model.value=LS.get('model','claude-opus-5-5');
+const applySize=()=>document.documentElement.style.setProperty('--fs',size.value+'px');applySize();
+bg.oninput=()=>LS.set('bg',bg.value);scene.oninput=()=>LS.set('scene',scene.value);
+size.oninput=()=>{LS.set('size',+size.value);applySize()};th.oninput=()=>LS.set('th',+th.value);
+key.onchange=()=>LS.set('key',key.value.trim());model.onchange=()=>LS.set('model',model.value);
+
+/* 準備した返答：all の言葉（正規表現）がすべて含まれたら出す */
+const PRESETS=LS.get('presets',[]).map(p=>({...p,res:(p.all||[]).map(r=>{try{return new RegExp(r)}catch{return /$^/}})}));
+const OPENERS=[...LS.get('openers',[]),...PRESETS];
+$('presetInfo').textContent=`準備した返答：${PRESETS.length}件` + (bg.value?'' : '（面談の事情が空です。設定リンクを開いてください）');
+const findPreset=t=>PRESETS.find(p=>p.res.length&&p.res.every(r=>r.test(t)));
+if(!key.value)$('setBox').open=true;
+
+let sents=[],cur=0,said='',prev=null,snap=null,log=[],pending=false,timer=null,job=null;
+function bgr(s){s=(s||'').replace(/[\s、。，．,.!！?？「」『』（）()・…〜~]/g,'');const S=new Set();for(let i=0;i<s.length-1;i++)S.add(s.slice(i,i+2));if(s.length===1)S.add(s);return S}
+function cover(a,b){const A=bgr(a),B=bgr(b);if(!A.size)return 0;let n=0;for(const x of A)if(B.has(x))n++;return n/A.size}
+function split(t){return(t.match(/[^。！？!?\n]+[。！？!?]*/g)||[]).map(s=>s.trim()).filter(Boolean)}
+function render(msg){
+  const sub=$('sub');sub.textContent='';
+  if(msg||!sents.length){const s=document.createElement('span');s.className='wait';s.textContent=msg||'相手の発言を待っています。';sub.append(s)}
+  else sents.forEach((t,i)=>{const s=document.createElement('span');s.className=i<cur?'done':i===cur?'now':'';s.textContent=t;sub.append(s)});
+  $('bar').firstChild.style.width=sents.length?`${Math.round(cur/sents.length*100)}%`:'0';
+}
+function setSuggestion(text,kind){sents=split(text);cur=0;said='';$('kind').textContent=(kind||'AI の返答案')+'（黄色の文を読んでください）';render()}
+const stamp=()=>{const d=new Date();return `${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`};
+function addLog(who,text,star){log.push({who,text,star,t:stamp()});if(log.length>200)log.shift();drawLog()}
+function drawLog(){$('log').textContent='';for(const e of log){const li=document.createElement('li');li.className=e.who==='相手'?'p':'m';const b=document.createElement('b');b.textContent=e.who;li.append(b,document.createTextNode(`${e.star?'★':''}${e.t} ${e.text}`));$('log').append(li)}}
+const isMine=t=>cur<sents.length&&cover(t,sents.slice(cur).join(''))>=+th.value;
+function mine(t){snap={cur,said};said+=t;while(cur<sents.length&&cover(sents[cur],said)>=0.55)cur++;addLog('自分',t);render()}
+function cancel(){if(job){job.dead=true;try{job.st&&job.st.abort()}catch{}job=null}}
+function theirs(t,now){
+  const p=findPreset(t);addLog('相手',t,!!p);$('them').textContent=t;clearTimeout(timer);
+  if(p){pending=false;cancel();prev={sents,cur,said};setSuggestion(p.s,'準備した返答：'+p.n);return}
+  pending=true;timer=setTimeout(request,now?0:1200);
+}
+function onFinal(t){t=(t||'').trim();$('live').textContent='';if(!t)return;if(isMine(t))mine(t);else theirs(t)}
+
+/* Claude に返答案を頼む */
+let Anthropic=null,client=null,clientKey='';
+import('https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.12.0/+esm').then(m=>{Anthropic=m.default||m.Anthropic}).catch(()=>warn('AI の部品を読み込めませんでした。電波を確かめて、ページを開き直してください。'));
+async function request(){
+  pending=false;
+  const k=LS.get('key','');
+  if(!k){render('設定で API キーを入れてください。');return}
+  if(!Anthropic){render('AI の部品を読み込み中です。少し待って「別の案」を押してください。');return}
+  if(!client||clientKey!==k){client=new Anthropic({apiKey:k,dangerouslyAllowBrowser:true});clientKey=k}
+  cancel();const my={dead:false,st:null};job=my;
+  prev={sents,cur,said};sents=[];render('考え中…');
+  const hist=log.slice(-12).map(e=>`${e.who}：${e.text}`).join('\n');
+  const system=`あなたは、面談に出ている私（利用者）の「返答のカンペ」係です。
+${bg.value.trim()||'（面談の事情は未設定）'}
+【今日の追加メモ】${scene.value.trim()||'なし'}
+
+出力のきまり：
+・私がそのまま声に出して言える返答だけを書く。丁寧で落ち着いた話し言葉、1〜2文、全体で70字以内
+・方針から外れることは言わない（増額の要求・他の職員の給与の詮索・感情的な言い方・その場での約束や同意をしない）
+・相手の説明に具体的な理由が無ければ、具体的な理由や基準をていねいに聞き返す
+・事実が分からない点は決めつけず「確認して改めてお返事します」などで受ける
+・相手が雑談やあいさつなら、短く自然に返す
+・面談は3人（私と法人側の2人。例：専務理事と管理課長）。記録の「相手」はどちらか区別できない。法人側の2人どうしのやり取りや、説明の途中で、私が返事をする場面でないときは「－」だけを書く
+・前置き・説明・かぎかっこは付けない`;
+  const m=LS.get('model','claude-opus-5-5');
+  const params={model:m,max_tokens:16000,system,output_config:{effort:'low'},
+    messages:[{role:'user',content:`これまでの会話（下ほど新しい。音声認識なので誤字があり得ます）：\n${hist}\n\n相手の最後の発言への私の返答を書いてください。`}]};
+  if(m==='claude-opus-5-5'){params.betas=['server-side-fallback-2026-07-01'];params.fallbacks='default'}
+  try{
+    const st=client.beta.messages.stream(params);my.st=st;let acc='';
+    st.on('text',d=>{if(my.dead)return;acc+=d;if(!/^[\s－\-ー]*$/.test(acc))setSuggestion(acc,'AI の返答案')});
+    const msg=await st.finalMessage();
+    if(my.dead)return;
+    if(msg.stop_reason==='refusal'){render('この発言には返答案を作れませんでした。準備した返答を使ってください。');return}
+    const text=msg.content.filter(b=>b.type==='text').map(b=>b.text).join('');
+    if(/^[\s－\-ー]*$/.test(text)){sents=[];render('今は返事をしなくてよい場面です。続きを聞いています。')}else setSuggestion(text,'AI の返答案');
+  }catch(e){
+    if(my.dead||(Anthropic.APIUserAbortError&&e instanceof Anthropic.APIUserAbortError))return;
+    if(e instanceof Anthropic.AuthenticationError)render('API キーが正しくありません。設定を確かめてください。');
+    else if(e instanceof Anthropic.RateLimitError)render('AI が混み合っています。少し待って「別の案」を押してください。');
+    else if(e instanceof Anthropic.APIConnectionError)render('つながりませんでした。電波を確かめて「別の案」を押してください。');
+    else render('返答案を作れませんでした。「別の案」で再試行できます。');
+  }
+}
+
+/* Safari の音声認識：止まっても自動でつなぎ直す */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,want=false,active=false,sess='',done=0,segT=null,lock=null;
+function setState(on){$('st').textContent=on?'聞いています':'停止中';$('st').classList.toggle('on',on);$('mic').textContent=want?'停止':'聞き取り開始';$('mic').classList.toggle('stop',want)}
+function flush(){clearTimeout(segT);const part=sess.slice(done).trim();done=sess.length;if(part)onFinal(part)}
+function startRec(){
+  if(!SR||active)return;
+  const r=new SR();r.lang='ja-JP';r.continuous=true;r.interimResults=true;
+  sess='';done=0;
+  r.onstart=()=>{active=true;setState(true)};
+  r.onresult=e=>{
+    let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;
+    if(t.length<done)done=0;sess=t;
+    const part=t.slice(done).trim();
+    $('live').textContent=part?`聞き取り中：${part}`:'';
+    if(pending&&part){clearTimeout(timer);timer=setTimeout(request,1200)}
+    clearTimeout(segT);segT=setTimeout(flush,1300);
+  };
+  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;warn('マイクが許可されていません。iPhone の「設定」→「Safari」→「マイク」を「許可」にしてください。')}};
+  r.onend=()=>{active=false;flush();setState(false);if(want)setTimeout(startRec,250)};
+  rec=r;try{r.start()}catch{active=false}
+}
+setInterval(()=>{if(want&&!active)startRec()},4000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&want){if(!active)startRec();if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{lock=l}).catch(()=>{})}});
+
+$('mic').onclick=()=>{
+  if(!SR){warn('このブラウザでは音声認識が使えません。iPhone の Safari で開いてください。');return}
+  if(want){want=false;try{rec&&rec.stop()}catch{}setState(false);return}
+  want=true;warn('');startRec();setState(active);
+  if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{lock=l}).catch(()=>{});
+};
+$('isMe').onclick=()=>{const e=log[log.length-1];if(!e||e.who!=='相手')return;log.pop();clearTimeout(timer);pending=false;cancel();if(prev){({sents,cur,said}=prev);prev=null;render()}const p=[...log].reverse().find(x=>x.who==='相手');$('them').textContent=p?p.text:'－';mine(e.text)};
+$('isThem').onclick=()=>{const e=log[log.length-1];if(!e||e.who!=='自分')return;log.pop();if(snap){({cur,said}=snap);snap=null}theirs(e.text,true)};
+$('next').onclick=()=>{if(cur<sents.length){cur++;render()}};
+$('again').onclick=()=>{if(log.some(x=>x.who==='相手'))request()};
+for(const o of OPENERS){const b=document.createElement('button');b.className='btn';b.textContent=o.n;b.onclick=()=>{cancel();clearTimeout(timer);pending=false;setSuggestion(o.s,'準備した返答：'+o.n);scrollTo({top:0,behavior:'smooth'})};$('chips').append(b)}
+$('copy').onclick=()=>{const t=log.map(e=>`${e.t} ${e.who}：${e.star?'★':''}${e.text}`).join('\n');navigator.clipboard.writeText(t).then(()=>{$('copy').textContent='コピーしました'},()=>{$('copy').textContent='コピーできませんでした'});setTimeout(()=>{$('copy').textContent='記録をコピー'},2000)};
+$('clear').onclick=()=>{log=[];drawLog();sents=[];cur=0;said='';$('them').textContent='－';render()};
+</script>
+</body>
+</html>
